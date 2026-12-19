@@ -574,6 +574,11 @@ def main():
         commit_queue(q)
         return 0
 
+    if mode == "post" and not any(i.get("status") == "pending" for i in load_queue()["items"]):
+        log("Nothing pending in queue.json. Nothing to do.")   # quiet exit, no API calls
+        set_output("relaunch", "false")
+        return 0
+
     api_key = os.environ.get("COMPOSIO_API_KEY", "").strip()
     account = os.environ.get("COMPOSIO_CONNECTED_ACCOUNT_ID", "").strip()
     if not dry and not api_key:
