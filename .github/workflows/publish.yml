@@ -1,0 +1,62 @@
+# Publishes due Instagram Reels from queue.json through Composio.
+#
+# Two ways it keeps posting on time:
+#  1. GitHub's timer starts a run every 15 minutes, 24/7.
+#  2. Each "post" run stays awake (up to about 5.5 hours) and publishes every Reel at its
+#     scheduled time, then starts a fresh run if Reels are still waiting. So posting keeps
+#     going even if GitHub's timer is late or skips runs.
+# Only one run works at a time (concurrency). A run that waited in line checks out the newest
+# main (not the old commit it was started from), and the publisher re-reads GitHub's queue.json
+# before every Reel, so a Reel is never posted twice (that happened on 2026-12-17).
+name: Publish due Reels
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "post = publish due Reels (default), check = test connection, dryrun = practice run"
+        type: choice
+        default: post
+        options: [post, check, dryrun]
+
+permissions:
+  contents: write   # save queue.json back
+  actions: write    # start the next run
+
+concurrency:
+  group: publish-reels
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # newest queue, not the commit this run was triggered on
+
+      - name: Publish due Reels
+        id: pub
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          COMPOSIO_CONNECTED_ACCOUNT_ID: ${{ secrets.COMPOSIO_CONNECTED_ACCOUNT_ID }}
+          MODE: ${{ inputs.mode || 'post' }}
+        run: |
+          if [ "$MODE" = "post" ]; then
+            python3 cloud_publisher.py --mode post --watch 330
+          else
+            python3 cloud_publisher.py --mode "$MODE"
+          fi
+
+      - name: Commit queue.json
+        if: always() && (inputs.mode || 'post') == 'post'
+        run: python3 cloud_publisher.py --mode commit
+
+      - name: Start the next run (Reels still waiting)
+        if: always() && steps.pub.outputs.relaunch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish.yml --repo "${{ github.repository }}" --ref main -f mode=post
