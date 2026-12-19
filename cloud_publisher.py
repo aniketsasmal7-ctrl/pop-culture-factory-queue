@@ -50,7 +50,7 @@ IST = timezone(timedelta(hours=5, minutes=30), "IST")
 HERE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_PATH = os.environ.get("QUEUE_PATH") or os.path.join(HERE, "queue.json")
 # ---------- account lock: the only Instagram account this publisher may post to ----------
-EXPECTED_USERNAME = "YOUR_HANDLE"     # without "@"; set to the Peak Pop Culture handle
+EXPECTED_USERNAME = "peakpopculturee"  # without "@"; the Peak Pop Culture page
 LOCKED_ACCOUNT_ID = ""                # Composio connected_account_id of that handle (filled in after lookup)
 FORBIDDEN_USERNAMES = {"gtainsidertips", "hanniesaysx", "mrbjewellerss"}
 FORBIDDEN_IG_IDS = {"29491675417162989", "29698363816464951", "29558879280438127"}
