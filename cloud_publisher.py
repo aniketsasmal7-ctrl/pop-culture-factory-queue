@@ -51,7 +51,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_PATH = os.environ.get("QUEUE_PATH") or os.path.join(HERE, "queue.json")
 # ---------- account lock: the only Instagram account this publisher may post to ----------
 EXPECTED_USERNAME = "peakpopculturee"  # without "@"; the Peak Pop Culture page
-LOCKED_ACCOUNT_ID = ""                # Composio connected_account_id of that handle (filled in after lookup)
+EXPECTED_IG_ID = "40690279507286316"  # Instagram's own id for @peakpopculturee (checked 2026-12-19)
+LOCKED_ACCOUNT_ID = ""                # optional: this project's Composio connected_account_id, from --mode check
 FORBIDDEN_USERNAMES = {"gtainsidertips", "hanniesaysx", "mrbjewellerss"}
 FORBIDDEN_IG_IDS = {"29491675417162989", "29698363816464951", "29558879280438127"}
 IG_USER_ID = ""                       # set by verify_account() from Instagram's own answer
@@ -341,6 +342,8 @@ def verify_account(c):
         raise WrongAccount(f"connected account is @{username or '?'}, not @{expected}; refusing to post")
     if not ig_id:
         raise WrongAccount("Instagram returned no account id")
+    if EXPECTED_IG_ID and ig_id != EXPECTED_IG_ID:
+        raise WrongAccount(f"@{username} has Instagram id {ig_id}, not the locked id {EXPECTED_IG_ID}; refusing to post")
     IG_USER_ID = ig_id
     log(f"Posting account verified: @{username}")
 
