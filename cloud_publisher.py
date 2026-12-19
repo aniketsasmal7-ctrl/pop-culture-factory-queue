@@ -349,15 +349,46 @@ def verify_account(c):
 
 
 # ---------- modes ----------
+def find_account(c, show=False):
+    """No account id given: ask every Instagram connection in this Composio project who it is, and
+    pick only the one that is EXPECTED_USERNAME with EXPECTED_IG_ID. Never picks anything else."""
+    expected = EXPECTED_USERNAME.strip().lstrip("@").lower()
+    found = None
+    for a in c.instagram_accounts():
+        aid, uid = str(a.get("id") or ""), str(a.get("user_id") or "")
+        if str(a.get("status") or "").upper() != "ACTIVE":
+            if show:
+                log(f"  connection {aid}: status {a.get('status')}, skipped")
+            continue
+        try:
+            out = c.request("POST", "/tools/execute/INSTAGRAM_GET_USER_INFO",
+                            {"connected_account_id": aid, "user_id": uid,
+                             "arguments": {"ig_user_id": "me", "fields": "id,username"}})
+            name = str(find_value(out.get("data") or {}, "username") or "").lower()
+            igid = str(find_value(out.get("data") or {}, "id") or "")
+        except Exception as e:
+            name, igid = "?", f"(error: {str(e)[:120]})"
+        if show:
+            log(f"  connection {aid} -> @{name} {igid}")
+        if name == expected and (not EXPECTED_IG_ID or igid == EXPECTED_IG_ID) and found is None:
+            found = (aid, uid)
+    if found:
+        c.account_id, c.user_id = found
+        log(f"Using connection {found[0]} for @{expected}")
+    return bool(found)
+
+
 def run_check(c, queue):
     accounts = c.instagram_accounts()
     if not accounts:
         log("No Instagram connected accounts found for this API key. Make sure the key is from the "
             "same Composio project as your Instagram connection.")
-    for a in accounts:
-        log(f"Instagram account id: {a.get('id')}  status: {a.get('status')}  user_id: {a.get('user_id')}")
+    log(f"{len(accounts)} Instagram connection(s) in this Composio project:")
     if not c.account_id:
-        log("COMPOSIO_CONNECTED_ACCOUNT_ID is not set yet. Copy the id above into that secret.")
+        find_account(c, show=True)
+    if not c.account_id:
+        log(f"ACCOUNT CHECK FAILED: no connection in this Composio project is @{EXPECTED_USERNAME}.")
+        return 1
     else:
         ids = [a.get("id") for a in accounts]
         if ids and c.account_id not in ids:
@@ -583,7 +614,7 @@ def main():
         return 0
 
     api_key = os.environ.get("COMPOSIO_API_KEY", "").strip()
-    account = os.environ.get("COMPOSIO_CONNECTED_ACCOUNT_ID", "").strip()
+    account = os.environ.get("COMPOSIO_CONNECTED_ACCOUNT_ID", "").strip() or LOCKED_ACCOUNT_ID
     if not dry and not api_key:
         log("ERROR: the COMPOSIO_API_KEY secret is not set.")
         return 1
@@ -596,6 +627,8 @@ def main():
     if mode == "check":
         return run_check(c, queue)
 
+    if not c.account_id and not dry:
+        find_account(c)                        # only ever picks @EXPECTED_USERNAME
     if not c.account_id:
         log("ERROR: the COMPOSIO_CONNECTED_ACCOUNT_ID secret is not set. Run the workflow in 'check' mode to find it.")
         return 1
